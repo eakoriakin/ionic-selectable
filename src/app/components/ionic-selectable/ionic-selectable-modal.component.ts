@@ -1,6 +1,6 @@
 import { CdkFixedSizeVirtualScroll, CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { NgTemplateOutlet } from '@angular/common';
-import { AfterViewInit, Component, ElementRef, HostBinding, HostListener, OnInit, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostBinding, HostListener, Input, OnInit, ViewChild, inject } from '@angular/core';
 import {
   IonButton,
   IonButtons,
@@ -58,7 +58,12 @@ import { IonicSelectableComponent } from './ionic-selectable.component';
 export class IonicSelectableModalComponent implements OnInit, AfterViewInit {
   /**
    * Set by `ModalController` through `componentProps` when the Modal is created.
+   * Must stay an `@Input`: when the app enables `useSetInputAPI`, Ionic applies
+   * `componentProps` via `ComponentRef.setInput()`, which only accepts declared inputs.
+   * Do not convert to a signal `input()`, as the default `Object.assign` path would
+   * overwrite the signal with a plain object.
    */
+  @Input({ required: true })
   selectComponent!: IonicSelectableComponent;
 
   @ViewChild(IonContent)
