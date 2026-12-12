@@ -1,9 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, ContentChild, DoCheck, ElementRef, EventEmitter, forwardRef, HostBinding, Input, IterableDiffer, IterableDiffers, OnInit, Output, Renderer2, TemplateRef, ViewEncapsulation, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, ContentChild, DoCheck, ElementRef, EventEmitter, forwardRef, HostBinding, Input, IterableDiffer, IterableDiffers, OnChanges, OnInit, Output, Renderer2, TemplateRef, ViewEncapsulation, inject } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { ModalController, Platform } from '@ionic/angular';
 import { AnimationBuilder, ModalOptions } from '@ionic/core';
-import { Subscription } from 'rxjs';
 import { IonicSelectableAddItemTemplateDirective } from './ionic-selectable-add-item-template.directive';
 import { IonicSelectableCloseButtonTemplateDirective } from './ionic-selectable-close-button-template.directive';
 import { IonicSelectableFooterTemplateDirective } from './ionic-selectable-footer-template.directive';
@@ -48,7 +47,7 @@ export interface IonicSelectableVirtualItem {
   }],
   standalone: true
 })
-export class IonicSelectableComponent implements ControlValueAccessor, OnInit, DoCheck {
+export class IonicSelectableComponent implements ControlValueAccessor, OnInit, OnChanges, DoCheck {
   @HostBinding('class.ionic-selectable')
   _cssClass = true;
   @HostBinding('class.ionic-selectable-ios')
@@ -99,9 +98,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
   private _hasConfirmButton = false;
   private _isMultiple = false;
   private _canAddItem = false;
-  private _addItemObservable: Subscription | undefined;
-  private _deleteItemObservable: Subscription | undefined;
-  private onItemsChange: EventEmitter<any> = new EventEmitter();
+  private _items: any[] = [];
   private _ionItemElement: any;
   private _ionLabelElement: any;
   private _hasIonLabel = false;
@@ -180,6 +177,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
   set searchText(searchText: string) {
     this._searchText = searchText;
     this._setHasSearchText();
+    this._markForCheck();
   }
 
   /**
@@ -227,6 +225,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
 
     this._setIonItemHasValue();
     this._setHasPlaceholder();
+    this._changeDetector.markForCheck();
   }
 
   /**
@@ -237,7 +236,14 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
    * @memberof IonicSelectableComponent
    */
   @Input()
-  items: any[] = [];
+  get items(): any[] {
+    return this._items;
+  }
+  set items(items: any[]) {
+    this._items = items;
+    // Async consumers can assign component.items directly, outside a binding.
+    this._changeDetector.markForCheck();
+  }
   @Output()
   itemsChange: EventEmitter<any> = new EventEmitter();
 
@@ -256,6 +262,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
   set isEnabled(isEnabled: boolean) {
     this._isEnabled = !!isEnabled;
     this.enableIonItem(this._isEnabled);
+    this._changeDetector.markForCheck();
   }
 
   /**
@@ -844,6 +851,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
     return undefined;
   };
 
+  private readonly _changeDetector = inject(ChangeDetectorRef);
   private _modalController = inject(ModalController);
   private _platform = inject(Platform);
   private _iterableDiffers = inject(IterableDiffers);
@@ -851,11 +859,18 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
   private _renderer = inject(Renderer2);
 
   constructor() {
-    if (!this.items || !this.items.length) {
-      this.items = [];
-    }
-
     this._itemsDiffer = this._iterableDiffers.find(this.items).create();
+  }
+
+  // Ionic attaches the modal outside the selector's change detection tree.
+  private _markForCheck() {
+    this._changeDetector.markForCheck();
+    this._modalComponent?._changeDetector.markForCheck();
+  }
+
+  ngOnChanges() {
+    // Forward bound inputs such as isConfirmButtonEnabled to an open modal.
+    this._modalComponent?._changeDetector.markForCheck();
   }
 
   initFocus() { }
@@ -1006,6 +1021,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
 
   _filterItems() {
     this._setHasSearchText();
+    this._markForCheck();
 
     this._resetVirtualScroll();
 
@@ -1150,6 +1166,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
         .querySelector('.ionic-selectable-add-item-template ion-footer');
 
       this._addItemTemplateFooterHeight = footer ? `calc(100% - ${footer.offsetHeight}px)` : '100%';
+      this._modalComponent?._changeDetector.markForCheck();
     }, 100);
   }
 
@@ -1189,6 +1206,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
   _setItemsToConfirm(items: any[]) {
     // Return a copy of original array, so it couldn't be changed from outside.
     this._itemsToConfirm = [...items];
+    this._markForCheck();
   }
 
   _doSelect(selectedItem: any) {
@@ -1334,7 +1352,13 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
     this._footerButtonsCount = footerButtonsCount;
   }
 
-  private _setItems(items: any[]) {
+  private _refreshItems(force = false) {
+    const items = this.items;
+    // Record imperative updates too, so the next check doesn't undo a subsequent search().
+    if (!this._itemsDiffer.diff(items) && !force) {
+      return;
+    }
+
     // It's important to have an empty starting group with empty items (groups[0].items),
     // because we bind to it when using VirtualScroll.
     // See https://github.com/eakoriakin/ionic-selectable/issues/70.
@@ -1367,6 +1391,8 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
     this._filteredGroups = this._groups;
     this._hasFilteredItems = !this._areGroupsEmpty(this._filteredGroups);
     this._setVirtualItems();
+    this.value = this._value;
+    this._modalComponent?._changeDetector.markForCheck();
   }
 
   private _getPropertyValue(object: any, property: string | undefined): any {
@@ -1423,6 +1449,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
     // We don't hide list with *ngIf or [hidden] to prevent its scroll position.
     this._isAddItemTemplateVisible = isVisible;
     this._isFooterVisible = !isVisible;
+    this._markForCheck();
   }
 
   /* ControlValueAccessor */
@@ -1468,17 +1495,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
   }
 
   ngDoCheck() {
-    const itemsChanges = this._itemsDiffer.diff(this.items);
-
-    if (itemsChanges) {
-      this._setItems(this.items);
-      // Re-run the value setter so that value items are rebuilt from the new items.
-      this.value = this._value;
-
-      this.onItemsChange.emit({
-        component: this
-      });
-    }
+    this._refreshItems();
   }
 
   /**
@@ -1491,31 +1508,9 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
    * @memberof IonicSelectableComponent
    */
   addItem(item: any): Promise<void> {
-    // Adding item triggers onItemsChange.
-    // Return a promise that resolves when onItemsChange finishes.
-    // We need a promise or user could do something after item has been added,
-    // e.g. use search() method to find the added item.
     this.items.unshift(item);
-
-    // Close any running subscription.
-    if (this._addItemObservable) {
-      this._addItemObservable.unsubscribe();
-    }
-
-    return new Promise((resolve, reject) => {
-      // Complete callback isn't fired for some reason,
-      // so unsubscribe in both success and fail cases.
-      this._addItemObservable = this.onItemsChange.asObservable().subscribe({
-        next: () => {
-          this._addItemObservable?.unsubscribe();
-          resolve();
-        },
-        error: () => {
-          this._addItemObservable?.unsubscribe();
-          reject();
-        }
-      });
-    });
+    this._refreshItems();
+    return Promise.resolve();
   }
 
   /**
@@ -1528,72 +1523,22 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
  * @memberof IonicSelectableComponent
  */
   deleteItem(item: any): Promise<void> {
-    let hasValueChanged = false;
+    const key = this._getItemValue(item);
+    const keep = (value: any) => this._getStoredItemValue(value) !== key;
+    this._selectedItems = this._selectedItems.filter(keep);
+    this._setItemsToConfirm(this._selectedItems);
 
-    // Remove deleted item from selected items.
-    if (this._selectedItems) {
-      this._selectedItems = this._selectedItems.filter(_item => {
-        return this._getItemValue(item) !== this._getStoredItemValue(_item);
-      });
-    }
-
-    // Remove deleted item from value.
-    if (this.value) {
-      if (this.isMultiple) {
-        const values = this.value.filter((value: any) => {
-          return value.id !== item.id;
-        });
-
-        if (values.length !== this.value.length) {
-          this.value = values;
-          hasValueChanged = true;
-        }
-      } else {
-        if (item === this.value) {
-          this.value = null;
-          hasValueChanged = true;
-        }
+    if (this.hasValue()) {
+      const remaining = this._valueItems.filter(keep);
+      if (remaining.length !== this._valueItems.length) {
+        this._doSelect(this.isMultiple ? remaining : null);
       }
     }
 
-    if (hasValueChanged) {
-      this._emitValueChange();
-    }
-
-    // Remove deleted item from list.
-    const items = this.items.filter(_item => {
-      return _item.id !== item.id;
-    });
-
-    // Refresh items on parent component.
-    this.itemsChange.emit(items);
-
-    // Refresh list.
-    this._setItems(items);
-
-    this.onItemsChange.emit({
-      component: this
-    });
-
-    // Close any running subscription.
-    if (this._deleteItemObservable) {
-      this._deleteItemObservable.unsubscribe();
-    }
-
-    return new Promise((resolve, reject) => {
-      // Complete callback isn't fired for some reason,
-      // so unsubscribe in both success and fail cases.
-      this._deleteItemObservable = this.onItemsChange.asObservable().subscribe({
-        next: () => {
-          this._deleteItemObservable?.unsubscribe();
-          resolve();
-        },
-        error: () => {
-          this._deleteItemObservable?.unsubscribe();
-          reject();
-        }
-      });
-    });
+    this.items = this.items.filter(candidate => this._getItemValue(candidate) !== key);
+    this._refreshItems();
+    this.itemsChange.emit(this.items);
+    return Promise.resolve();
   }
 
   /**
@@ -1627,6 +1572,9 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
 
       this._filterItems();
       this._isOpened = true;
+      // Host bindings may read itemsToConfirm before the modal's first check.
+      this._selectedItems = [...this._valueItems];
+      this._setItemsToConfirm(this._selectedItems);
 
       const modalOptions: ModalOptions = {
         component: IonicSelectableModalComponent,
@@ -1661,7 +1609,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
 
         modal.onDidDismiss().then(event => {
           this._isOpened = false;
-          this._itemsToConfirm = [];
+          this._setItemsToConfirm([]);
 
           // Closed by clicking on backdrop outside modal.
           if (event.role === 'backdrop') {
@@ -1707,7 +1655,8 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
    */
   clear() {
     this.value = this.isMultiple ? [] : null;
-    this._itemsToConfirm = [];
+    this._selectedItems = [];
+    this._setItemsToConfirm([]);
     this.propagateOnChange(this.value);
   }
 
@@ -1754,8 +1703,9 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
         });
 
         // Take the first item for single mode.
-        if (!this.isMultiple) {
-          itemsToToggle.splice(0, 1);
+        if (!this.isMultiple && itemsToToggle.length) {
+          this._selectedItems = [];
+          itemsToToggle = itemsToToggle.slice(0, 1);
         }
       }
 
@@ -1868,11 +1818,8 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
 
     this.hideLoading();
 
-    // When inside Ionic Modal and onSearch event is used,
-    // ngDoCheck() doesn't work as _itemsDiffer fails to detect changes.
-    // See https://github.com/eakoriakin/ionic-selectable/issues/44.
-    // Refresh items manually.
-    this._setItems(this.items);
+    // The result may contain the same items with updated fields.
+    this._refreshItems(true);
     this._resetVirtualScroll();
     this._emitOnSearchSuccessOrFail(this._hasFilteredItems);
   }
@@ -1932,7 +1879,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
     }
 
     this._modalComponent._infiniteScroll?.complete();
-    this._setItems(this.items);
+    this._refreshItems(true);
   }
 
   /**
@@ -1965,6 +1912,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
     }
 
     this._isSearching = true;
+    this._markForCheck();
   }
 
   /**
@@ -1979,6 +1927,7 @@ export class IonicSelectableComponent implements ControlValueAccessor, OnInit, D
     }
 
     this._isSearching = false;
+    this._markForCheck();
   }
 
   /**

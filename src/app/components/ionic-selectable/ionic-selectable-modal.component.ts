@@ -1,6 +1,6 @@
 import { CdkFixedSizeVirtualScroll, CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { NgTemplateOutlet } from '@angular/common';
-import { AfterViewInit, Component, ElementRef, HostBinding, HostListener, OnInit, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, HostBinding, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import {
   IonButton,
   IonButtons,
@@ -55,7 +55,7 @@ import { IonicSelectableComponent } from './ionic-selectable.component';
     IonToolbar
   ]
 })
-export class IonicSelectableModalComponent implements OnInit, AfterViewInit {
+export class IonicSelectableModalComponent implements OnInit, AfterViewInit, OnDestroy {
   /**
    * Set by `ModalController` through `componentProps` when the Modal is created.
    */
@@ -112,22 +112,16 @@ export class IonicSelectableModalComponent implements OnInit, AfterViewInit {
   }
 
   _element = inject(ElementRef);
+  readonly _changeDetector = inject(ChangeDetectorRef);
 
   ngOnInit() {
     this.selectComponent._modalComponent = this;
-    this.selectComponent._selectedItems = [];
+  }
 
-    if (!this.selectComponent._isNullOrWhiteSpace(this.selectComponent.value)) {
-      if (this.selectComponent.isMultiple) {
-        this.selectComponent.value.forEach((item: any) => {
-          this.selectComponent._selectedItems.push(item);
-        });
-      } else {
-        this.selectComponent._selectedItems.push(this.selectComponent.value);
-      }
+  ngOnDestroy() {
+    if (this.selectComponent._modalComponent === this) {
+      this.selectComponent._modalComponent = undefined;
     }
-
-    this.selectComponent._setItemsToConfirm(this.selectComponent._selectedItems);
   }
 
   ngAfterViewInit() {

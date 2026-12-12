@@ -18,7 +18,6 @@
             },
             "index": "src/index.html",
             "browser": "src/main.ts",
-            "polyfills": ["src/zone-flags.ts", "zone.js"],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "assets": [
@@ -112,6 +111,13 @@
             "scripts": []
           },
           "configurations": {
+            "zoneless": {
+              "polyfills": [],
+              "include": ["src/app/components/ionic-selectable/**/*.spec.ts"],
+              "browsers": "ChromeHeadless",
+              "watch": false,
+              "progress": false
+            },
             "ci": {
               "progress": false,
               "watch": false

@@ -16,6 +16,8 @@ log.txt
 /.sourcemaps
 /.versions
 /coverage
+/test-results/
+/playwright-report/
 
 # Ionic
 /.ionic
