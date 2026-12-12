@@ -6,6 +6,6 @@
     "rootDir": "./src",
     "types": []
   },
-  "files": ["src/main.ts", "src/zone-flags.ts"],
+  "files": ["src/main.ts"],
   "include": ["src/**/*.d.ts"]
 }

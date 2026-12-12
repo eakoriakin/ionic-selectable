@@ -279,6 +279,32 @@ npm run lint       # lint
 npm run build.ng   # build the publishable library into dist/
 ```
 
+### Zoneless and browser tests
+
+The demo runs without Zone.js. To try the same pages as the Playwright
+project in `e2e/`, run `npm run e2e:start` from the repository root and open
+[the demo](http://127.0.0.1:4201/). Stop the server with Ctrl+C.
+
+- [Async search](http://127.0.0.1:4201/on-search): open Port and type `Germany`.
+  The spinner should disappear and `Brake - 8 (Germany)` should appear without another click.
+- [Selection limits](http://127.0.0.1:4201/min-max-selection): OK should be enabled
+  for one to three selections, including after confirming and reopening the modal.
+- [Infinite scroll](http://127.0.0.1:4201/infinite-scroll): scroll to the bottom
+  of the first 15 ports to load the next 15.
+
+```bash
+npm run test:zoneless           # component tests in Chrome without Zone.js
+npx playwright install chromium # once after npm ci, or after a Playwright upgrade
+npm run e2e                     # run in headless Chromium
+npm run e2e -- --headed         # watch the tests in a browser
+npm run e2e:ui                  # choose and replay tests interactively
+```
+
+Playwright starts the demo automatically or reuses the local server on port
+4201. Each test checks that `window.Zone` is absent and fails on browser or
+console errors. The default `npm test` suite also runs the component tests
+with Zone.js for backwards compatibility.
+
 ### Publishing
 
 Always publish the **built** package from `dist/`, never from the repo root
